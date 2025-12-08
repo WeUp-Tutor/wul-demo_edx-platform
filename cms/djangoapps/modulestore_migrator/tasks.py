@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from gettext import ngettext
-from itertools import groupby
 
 from celery import shared_task
 from celery.utils.log import get_task_logger
@@ -339,7 +338,9 @@ def _import_structure(
             )
         ),
         used_container_entity_keys=set(
-            authoring_api.get_containers(migration.target.pk).values_list("key", flat=True)
+            authoring_api.get_containers(
+                migration.target.pk
+            ).values_list("publishable_entity__key", flat=True)
         ),
         previous_block_migrations=previous_migration.load_block_mappings() if previous_migration else {},
         target_package_id=migration.target.pk,
@@ -569,6 +570,7 @@ def bulk_migrate_from_modulestore(
             legacy_root = _load_xblock(status, source_data.source_root_usage_key)
             if legacy_root is None:
                 # Fail
+                breakpoint()
                 _set_migrations_to_fail(source_data_list)
                 return
             legacy_root_list.append(legacy_root)
@@ -637,11 +639,13 @@ def bulk_migrate_from_modulestore(
                         source_pk=source_pk,
                     )
                     status.increment_completed_steps()
-            except:  # pylint: disable=bare-except
+            except Exception as exc:  # pylint: disable=broad-exception-caught
                 # Mark this library as failed, migration of other libraries can continue
                 # If this case occurs and the migration ends without any further issues,
                 # the bulk migration status is success,
                 # TODO: add an intermediate status such as 'partially satisfactory'
+                breakpoint()
+                _set_migrations_to_fail(source_data_list)
                 source_data.migration.is_failed = True
 
         # Forwarding legacy content to migrated content
@@ -684,9 +688,9 @@ def bulk_migrate_from_modulestore(
             ["target_collection", "is_failed"],
         )
         status.increment_completed_steps()
-    except Exception as exc:  # pylint: disable=broad-exception-caught
+    except Exception as exc:
         # If there is an exception in this block, all migrations fail.
-        _set_migrations_to_fail(source_data_list)
+        breakpoint()
         status.fail(str(exc))
 
 

@@ -215,7 +215,7 @@ def get_migrations(
     if task_uuid:
         migrations = migrations.filter(task_status__uuid=task_uuid)
     if successful is not None:
-        migrations = migrations.filter(is_failed=successful)
+        migrations = migrations.filter(is_failed=(not successful))
     return (
         ModulestoreMigration.from_model(migration)
         for migration in migrations.order_by("id")  # primary key is a proxy for newness

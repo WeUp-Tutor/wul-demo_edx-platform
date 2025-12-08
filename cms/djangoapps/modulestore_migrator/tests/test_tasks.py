@@ -104,19 +104,21 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         Builds a _MigrationContext object with default values, overridable with kwargs
         """
         return _MigrationContext(
-            used_component_keys=set(),
-            used_container_entity_keys=set(),
-            previous_block_migrations={},
-            target_package_id=self.learning_package.id,
-            target_library_key=self.library.library_key,
-            source_context_key=self.course.id,
-            content_by_filename={},
-            composition_level=CompositionLevel.Unit,
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-            created_at=timezone.now(),
-            created_by=self.user.id,
-            **kwargs,
+            **{
+                "used_component_keys": set(),
+                "used_container_entity_keys": set(),
+                "previous_block_migrations": {},
+                "target_package_id": self.learning_package.id,
+                "target_library_key": self.library.library_key,
+                "source_context_key": self.course.id,
+                "content_by_filename": {},
+                "composition_level": CompositionLevel.Unit,
+                "repeat_handling_strategy": RepeatHandlingStrategy.Skip,
+                "preserve_url_slugs": True,
+                "created_at": timezone.now(),
+                "created_by": self.user.id,
+                **kwargs,
+            },
         )
 
     def _get_task_status_fail_message(self, status):
@@ -200,7 +202,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         container_node = etree.fromstring(
             f'<{tag_name} url_name="test_{tag_name}" display_name="Test {tag_name.title()}" />'
         )
-        context = self._make_migration_context()
+        context = self._make_migration_context(composition_level=composition_level)
         result = _migrate_node(
             context=context,
             source_node=container_node,
@@ -431,10 +433,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         """
         source_key = self.course.id.make_usage_key("problem", "existing_problem")
         olx = '<problem display_name="Test Problem"><multiplechoiceresponse></multiplechoiceresponse></problem>'
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-        )
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
 
         first_result, first_reason = _migrate_component(
             context=context,
@@ -467,7 +466,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         source_key_1 = self.course.id.make_usage_key("problem", "existing_problem_1")
         source_key_2 = self.course.id.make_usage_key("problem", "existing_problem_2")
         olx = '<problem display_name="Test Problem"><multiplechoiceresponse></multiplechoiceresponse></problem>'
-        context = self._make_migration_context(preseve_url_slugs=False)
+        context = self._make_migration_context(preserve_url_slugs=False)
         first_result, first_reason = _migrate_component(
             context=context,
             source_key=source_key_1,
@@ -637,8 +636,8 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         )
         content_by_filename = {"duplicate.png": test_content.id}
         context = self._make_migration_context(
+            content_by_filename=content_by_filename,
             repeat_handling_strategy=RepeatHandlingStrategy.Update,
-            preserve_url_slugs=True,
         )
 
         first_result, first_reason = _migrate_component(
@@ -705,10 +704,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
             child_version_1.publishable_entity_version,
             child_version_2.publishable_entity_version,
         ]
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-        )
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
 
         result, reason = _migrate_container(
             context=context,
@@ -740,10 +736,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
             (lib_api.ContainerType.Subsection, "sequential"),
             (lib_api.ContainerType.Section, "chapter"),
         ]
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-        )
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
 
         for container_type, block_type in container_types:
             with self.subTest(container_type=container_type, block_type=block_type):
@@ -772,10 +765,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         Test _migrate_container returns existing container when replace_existing=False
         """
         source_key = self.course.id.make_usage_key("vertical", "existing_vertical")
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-        )
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
 
         first_result, _ = _migrate_container(
             context=context,
@@ -812,6 +802,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         source_key_2 = self.course.id.make_usage_key("vertical", "human_readable_vertical_2")
         context = self._make_migration_context(
             repeat_handling_strategy=RepeatHandlingStrategy.Skip,
+            preserve_url_slugs=False,
         )
 
         first_result, _ = _migrate_container(
@@ -861,11 +852,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
             created=timezone.now(),
             created_by=self.user.id,
         )
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Update,
-            preserve_url_slugs=True,
-        )
-
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Update)
         first_result, _ = _migrate_container(
             context=context,
             source_key=source_key,
@@ -897,10 +884,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         """
         library_key = LibraryLocator(org="TestOrg", library="TestLibrary")
         source_key = library_key.make_usage_key("vertical", "library_vertical")
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-        )
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
 
         result, _ = _migrate_container(
             context=context,
@@ -920,11 +904,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         Test _migrate_container handles empty children list
         """
         source_key = self.course.id.make_usage_key("vertical", "empty_vertical")
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-        )
-
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
         result, reason = _migrate_container(
             context=context,
             source_key=source_key,
@@ -944,10 +924,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         Test _migrate_container preserves the order of children
         """
         source_key = self.course.id.make_usage_key("vertical", "ordered_vertical")
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-        )
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
         children = []
         for i in range(3):
             child_component = authoring_api.create_component(
@@ -1043,11 +1020,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
             html_version.publishable_entity_version,
             video_version.publishable_entity_version,
         ]
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-        )
-
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
         result, _ = _migrate_container(
             context=context,
             source_key=source_key,
@@ -1074,11 +1047,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         Test _migrate_container generates correct target key from source key
         """
         course_source_key = self.course.id.make_usage_key("vertical", "test_vertical")
-        context = self._make_migration_context(
-            repeat_handling_strategy=RepeatHandlingStrategy.Skip,
-            preserve_url_slugs=True,
-        )
-
+        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
         course_result, _ = _migrate_container(
             context=context,
             source_key=course_source_key,
@@ -1147,7 +1116,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         task = bulk_migrate_from_modulestore.apply_async(
             kwargs={
                 "user_id": self.user.id,
-                "source_pks": [source.id],
+                "sources_pks": [source.id],
                 "target_library_key": str(self.lib_key),
                 "target_collection_pks": [self.collection.id],
                 "repeat_handling_strategy": RepeatHandlingStrategy.Skip.value,
@@ -1295,7 +1264,6 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         migrations = ModulestoreMigration.objects.filter(
             source=source, target=self.learning_package
         )
-
         for migration in migrations:
             self.assertEqual(migration.composition_level, CompositionLevel.Unit.value)
             self.assertEqual(migration.repeat_handling_strategy, repeat_handling_strategy.value)
@@ -1492,7 +1460,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
             "from ModuleStore: course-v1:NonExistent+Course+Run+branch@draft-branch"
         )
 
-    def test_bulk_migrate_nonexistant_library(self):
+    def test_bulk_migrate_nonexistent_library(self):
         """
         Test migration from legacy library fails when modulestore content doesn't exist
         """
@@ -1503,9 +1471,9 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         task = bulk_migrate_from_modulestore.apply_async(
             kwargs={
                 "user_id": self.user.id,
-                "source_pks": [source.id],
-                "target_library_keys": str(self.lib_key),
-                "target_collection_pk": [None],
+                "sources_pks": [source.id],
+                "target_library_key": str(self.lib_key),
+                "target_collection_pks": [None],
                 "repeat_handling_strategy": RepeatHandlingStrategy.Update.value,
                 "preserve_url_slugs": True,
                 "composition_level": CompositionLevel.Section.value,
@@ -1530,7 +1498,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         task = bulk_migrate_from_modulestore.apply_async(
             kwargs={
                 "user_id": self.user.id,
-                "source_pks": [source.id],
+                "sources_pks": [source.id],
                 "target_library_key": str(self.lib_key),
                 "target_collection_pks": [self.collection.id],
                 "repeat_handling_strategy": RepeatHandlingStrategy.Skip.value,
