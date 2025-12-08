@@ -114,7 +114,7 @@ class _MigrationContext:
     """
     # Fields that get mutated as we migrate blocks
     used_component_keys: set[LibraryUsageLocatorV2]
-    used_container_entity_keys: set[str]
+    used_container_slugs: set[str]
 
     # Fields that remain constant
     previous_block_migrations: dict[UsageKey, data.ModulestoreBlockMigration]
@@ -337,7 +337,7 @@ def _import_structure(
                 "local_key"
             )
         ),
-        used_container_entity_keys=set(
+        used_container_slugs=set(
             authoring_api.get_containers(
                 migration.target.pk
             ).values_list("publishable_entity__key", flat=True)
@@ -570,7 +570,6 @@ def bulk_migrate_from_modulestore(
             legacy_root = _load_xblock(status, source_data.source_root_usage_key)
             if legacy_root is None:
                 # Fail
-                breakpoint()
                 _set_migrations_to_fail(source_data_list)
                 return
             legacy_root_list.append(legacy_root)
@@ -639,13 +638,11 @@ def bulk_migrate_from_modulestore(
                         source_pk=source_pk,
                     )
                     status.increment_completed_steps()
-            except Exception as exc:  # pylint: disable=broad-exception-caught
+            except:  # pylint: disable=bare-except
                 # Mark this library as failed, migration of other libraries can continue
                 # If this case occurs and the migration ends without any further issues,
                 # the bulk migration status is success,
                 # TODO: add an intermediate status such as 'partially satisfactory'
-                breakpoint()
-                _set_migrations_to_fail(source_data_list)
                 source_data.migration.is_failed = True
 
         # Forwarding legacy content to migrated content
@@ -688,9 +685,8 @@ def bulk_migrate_from_modulestore(
             ["target_collection", "is_failed"],
         )
         status.increment_completed_steps()
-    except Exception as exc:
+    except Exception as exc:  # pylint: disable=broad-exception-caught
         # If there is an exception in this block, all migrations fail.
-        breakpoint()
         status.fail(str(exc))
 
 
@@ -882,7 +878,7 @@ def _migrate_container(
         context.created_by,
         call_post_publish_events_sync=True,
     )
-    context.used_container_entity_keys.add(container.container_key.container_id)
+    context.used_container_slugs.add(container.container_key.container_id)
     return container_publishable_entity_version, None
 
 
@@ -980,21 +976,22 @@ def _get_distinct_target_container_key(
         if context.preserve_url_slugs
         else (slugify(title) or source_key.block_id)
     )
-    base_entity_key = f"{container_type.value}:{base_slug}"
     # Use base base slug if available
-    if base_entity_key not in context.used_container_entity_keys:
+    if base_slug not in context.used_container_slugs:
         return LibraryContainerLocator(
-            context.target_library_key, container_type.value, base_entity_key
+            context.target_library_key, container_type.value, base_slug
         )
     # Try numbered variations until we find one that doesn't exist
     for i in range(1, _MAX_UNIQUE_SLUG_ATTEMPTS + 1):
-        candidate_entity_key = f"{container_type.value}:{base_slug}_{i}"
-        if candidate_entity_key not in context.used_container_entity_keys:
+        candidate_slug = f"{base_slug}_{i}"
+        if candidate_slug not in context.used_container_slugs:
             return LibraryContainerLocator(
-                context.target_library_key, container_type.value, candidate_entity_key
+                context.target_library_key, container_type.value, candidate_slug
             )
     # It would be extremely unlikely for us to run out of attempts
-    raise RuntimeError(f"Unable to find unique slug after {_MAX_UNIQUE_SLUG_ATTEMPTS} attempts for base: {base_slug}")
+    raise RuntimeError(
+        f"Unable to find unique slug after {_MAX_UNIQUE_SLUG_ATTEMPTS} attempts for base: {base_slug}"
+    )
 
 
 def _get_distinct_target_usage_key(

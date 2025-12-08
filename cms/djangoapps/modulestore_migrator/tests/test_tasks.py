@@ -106,7 +106,7 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         return _MigrationContext(
             **{
                 "used_component_keys": set(),
-                "used_container_entity_keys": set(),
+                "used_container_slugs": set(),
                 "previous_block_migrations": {},
                 "target_package_id": self.learning_package.id,
                 "target_library_key": self.library.library_key,
