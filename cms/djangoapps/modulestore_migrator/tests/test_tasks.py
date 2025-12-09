@@ -429,14 +429,23 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         self.assertIsNotNone(component_content)
         self.assertEqual(component_content.content_id, test_content.id)
 
-    def test_migrate_component_skip_repeats(self):
+    def test_migrate_skip_repeats(self):
         """
         Test that, when requested, the migration will Skip blocks that have previously been migrated
+
+        Tests with both a container and a component
         """
         source = ModulestoreSource.objects.create(key=self.course.id)
-        source_block = BlockFactory.create(
+        source_html = BlockFactory.create(
             category="html",
             display_name="Test HTML for Skip",
+            parent_location=self.course.usage_key,
+            user_id=self.user.id,
+            publish_item=False
+        )
+        source_unit = BlockFactory.create(
+            category="vertical",
+            display_name="Test Unit for Skip",
             parent_location=self.course.usage_key,
             user_id=self.user.id,
             publish_item=False
@@ -453,9 +462,12 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
                 "forward_source_to_target": False,
             }
         )
-        source_block.display_name = "Test HTML for Skip - Source Updated"
-        source_block.save()
-        self.store.update_item(source_block, self.user.id)
+        source_html.display_name = "Test HTML for Skip - Source Updated"
+        source_html.save()
+        self.store.update_item(source_html, self.user.id)
+        source_unit.display_name = "Test Unit for Skip - Source Updated"
+        source_unit.save()
+        self.store.update_item(source_unit, self.user.id)
         bulk_migrate_from_modulestore.apply_async(
             kwargs={
                 "user_id": self.user.id,
@@ -470,22 +482,32 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         )
         migrations = list(migrator_api.get_migrations(source_key=source.key))
         assert len(migrations) == 2
-        assert (block_migration_0 := migrations[0].load_block_mappings().get(source_block.usage_key))
-        assert (block_migration_1 := migrations[1].load_block_mappings().get(source_block.usage_key))
+        mappings_0 = migrations[0].load_block_mappings()
+        mappings_1 = migrations[1].load_block_mappings()
+        assert (html_migration_0 := mappings_0.get(source_html.usage_key))
+        assert (unit_migration_0 := mappings_0.get(source_unit.usage_key))
+        assert (html_migration_1 := mappings_1.get(source_html.usage_key))
+        assert (unit_migration_1 := mappings_1.get(source_unit.usage_key))
 
-        # The target of both migrations is the same
-        assert str(block_migration_0.target_key) == "lb:testorg:test-key:html:Test_HTML_for_Skip"
-        assert str(block_migration_1.target_key) == "lb:testorg:test-key:html:Test_HTML_for_Skip"
-        assert block_migration_0.target_entity_pk == block_migration_1.target_entity_pk
+        # The targets of both migrations is the same
+        assert str(html_migration_0.target_key) == "lb:testorg:test-key:html:Test_HTML_for_Skip"
+        assert str(html_migration_1.target_key) == "lb:testorg:test-key:html:Test_HTML_for_Skip"
+        assert str(unit_migration_0.target_key) == "lct:testorg:test-key:unit:Test_Unit_for_Skip"
+        assert str(unit_migration_1.target_key) == "lct:testorg:test-key:unit:Test_Unit_for_Skip"
+        assert html_migration_0.target_entity_pk == html_migration_1.target_entity_pk
+        assert unit_migration_0.target_entity_pk == unit_migration_1.target_entity_pk
 
         # And nothing's been updated, because we did Skip instead of Update
-        assert block_migration_0.target_title == "Test HTML for Skip"
-        assert block_migration_1.target_title == "Test HTML for Skip"
-        assert block_migration_0.target_version_num == block_migration_1.target_version_num
+        assert html_migration_0.target_title == "Test HTML for Skip"
+        assert unit_migration_0.target_title == "Test Unit for Skip"
+        assert html_migration_1.target_title == "Test HTML for Skip"
+        assert unit_migration_1.target_title == "Test Unit for Skip"
+        assert html_migration_0.target_version_num == html_migration_1.target_version_num
+        assert unit_migration_0.target_version_num == unit_migration_1.target_version_num
 
     def test_migrate_component_same_title(self):
         """
-        Test a migration with two components of the same title and preserve_url_slugs=False
+        Test a migration with two components of the same title, when updating.
 
         We expect that both blocks will be migrated to target components with usage keys
         based on the shared title, but disambiguated by a _1 suffix.
@@ -524,23 +546,34 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         migrations = list(migrator_api.get_migrations(source_key=source.key))
         assert len(migrations) == 1
         mappings = migrations[0].load_block_mappings()
-        assert (block_migration_1 := mappings.get(source_key_1))
+        assert (html_migration_1 := mappings.get(source_key_1))
         assert (block_migration_2 := mappings.get(source_key_2))
-        assert block_migration_1.is_successful
+        assert html_migration_1.is_successful
         assert block_migration_2.is_successful
-        assert block_migration_1.target_title == "Test HTML Same Title"
+        assert html_migration_1.target_title == "Test HTML Same Title"
         assert block_migration_2.target_title == "Test HTML Same Title"
-        assert str(block_migration_1.target_key) == "lb:testorg:test-key:html:test-html-same-title"
+        assert str(html_migration_1.target_key) == "lb:testorg:test-key:html:test-html-same-title"
         assert str(block_migration_2.target_key) == "lb:testorg:test-key:html:test-html-same-title_1"
 
-    def test_migrate_component_update_repeats(self):
+    def test_migrate_update_repeats(self):
         """
         Test that, when requested, the migration will update blocks that have previously been migrated
+
+        Tests with both a container and a component
+
+        @@TODO changelog isn't working, which is breaking this test
         """
         source = ModulestoreSource.objects.create(key=self.course.id)
-        source_block = BlockFactory.create(
+        source_html = BlockFactory.create(
             category="html",
             display_name="Test HTML for Update",
+            parent_location=self.course.usage_key,
+            user_id=self.user.id,
+            publish_item=False
+        )
+        source_unit = BlockFactory.create(
+            category="vertical",
+            display_name="Test Unit for Update",
             parent_location=self.course.usage_key,
             user_id=self.user.id,
             publish_item=False
@@ -558,9 +591,12 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
                 "forward_source_to_target": False,
             }
         )
-        source_block.display_name = "Test HTML for Update - Source Updated"
-        source_block.save()
-        self.store.update_item(source_block, self.user.id)
+        source_html.display_name = "Test HTML for Update - Source Updated"
+        source_html.save()
+        self.store.update_item(source_html, self.user.id)
+        source_unit.display_name = "Test Unit for Update - Source Updated"
+        source_unit.save()
+        self.store.update_item(source_unit, self.user.id)
         bulk_migrate_from_modulestore.apply_async(
             kwargs={
                 "user_id": self.user.id,
@@ -575,18 +611,27 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         )
         migrations = list(migrator_api.get_migrations(source_key=source.key))
         assert len(migrations) == 2
-        assert (block_migration_0 := migrations[0].load_block_mappings().get(source_block.usage_key))
-        assert (block_migration_1 := migrations[1].load_block_mappings().get(source_block.usage_key))
+        mappings_0 = migrations[0].load_block_mappings()
+        mappings_1 = migrations[1].load_block_mappings()
+        assert (html_migration_0 := mappings_0.get(source_html.usage_key))
+        assert (unit_migration_0 := mappings_0.get(source_unit.usage_key))
+        assert (html_migration_1 := mappings_1.get(source_html.usage_key))
+        assert (unit_migration_1 := mappings_1.get(source_unit.usage_key))
 
-        # The target of both migrations is the same
-        assert str(block_migration_0.target_key) == "lb:testorg:test-key:html:Test_HTML_for_Update"
-        assert str(block_migration_1.target_key) == "lb:testorg:test-key:html:Test_HTML_for_Update"
-        assert block_migration_0.target_entity_pk == block_migration_1.target_entity_pk
+        # The targets of both migrations are the same
+        assert str(html_migration_0.target_key) == "lb:testorg:test-key:html:Test_HTML_for_Update"
+        assert str(html_migration_1.target_key) == "lb:testorg:test-key:html:Test_HTML_for_Update"
+        assert html_migration_0.target_entity_pk == html_migration_1.target_entity_pk
+        assert str(unit_migration_0.target_key) == "lct:testorg:test-key:unit:Test_Unit_for_Update"
+        assert unit_migration_0.target_entity_pk == unit_migration_1.target_entity_pk
 
-        # And because we specified Update, the target was updated on the 2nd migration
-        assert block_migration_0.target_title == "Test HTML for Update"
-        assert block_migration_1.target_title == "Test HTML for Update - Source Updated"
-        assert block_migration_0.target_version_num == block_migration_1.target_version_num - 1
+        # And because we specified Update, the targets were updated on the 2nd migration
+        assert html_migration_0.target_title == "Test HTML for Update"
+        assert unit_migration_0.target_title == "Test Unit for Update"
+        assert html_migration_1.target_title == "Test HTML for Update - Source Updated"
+        assert unit_migration_1.target_title == "Test Unit for Update - Source Updated"
+        assert html_migration_0.target_version_num == html_migration_1.target_version_num - 1
+        assert unit_migration_0.target_version_num == unit_migration_1.target_version_num - 1
 
     def test_migrate_component_content_filename_not_in_olx(self):
         """
@@ -807,37 +852,6 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
                 # The container is published
                 self.assertFalse(authoring_api.contains_unpublished_changes(container_version.container.pk))
 
-    def test_migrate_container_skip_repeats(self):
-        """
-        Test that, when requested, the migration will Skip containers that have previously been migrated
-        """
-        source_key = self.course.id.make_usage_key("vertical", "existing_vertical")
-        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Skip)
-
-        first_result, _ = _migrate_container(
-            context=context,
-            source_key=source_key,
-            container_type=lib_api.ContainerType.Unit,
-            title="Original Title",
-            children=[],
-        )
-
-        context.existing_source_to_target_keys[source_key] = [first_result.entity]
-
-        second_result, _ = _migrate_container(
-            context=context,
-            source_key=source_key,
-            container_type=lib_api.ContainerType.Unit,
-            title="Updated Title",
-            children=[],
-        )
-
-        self.assertEqual(first_result.entity_id, second_result.entity_id)
-        self.assertEqual(first_result.version_num, second_result.version_num)
-
-        container_version = second_result.containerversion
-        self.assertEqual(container_version.title, "Original Title")
-
     def test_migrate_container_same_title(self):
         """
         Test a migration with two containers of the same title and preserve_url_slugs=False
@@ -879,61 +893,14 @@ class TestMigrateFromModulestore(ModuleStoreTestCase):
         migrations = list(migrator_api.get_migrations(source_key=source.key))
         assert len(migrations) == 1
         mappings = migrations[0].load_block_mappings()
-        assert (block_migration_1 := mappings.get(source_key_1))
+        assert (html_migration_1 := mappings.get(source_key_1))
         assert (block_migration_2 := mappings.get(source_key_2))
-        assert block_migration_1.is_successful
+        assert html_migration_1.is_successful
         assert block_migration_2.is_successful
-        assert block_migration_1.target_title == "Test Unit Same Title"
+        assert html_migration_1.target_title == "Test Unit Same Title"
         assert block_migration_2.target_title == "Test Unit Same Title"
-        assert str(block_migration_1.target_key) == "lct:testorg:test-key:unit:test-unit-same-title"
+        assert str(html_migration_1.target_key) == "lct:testorg:test-key:unit:test-unit-same-title"
         assert str(block_migration_2.target_key) == "lct:testorg:test-key:unit:test-unit-same-title_1"
-
-    def test_migrate_container_update_repeats(self):
-        """
-        Test that, when requested, the migration will Update containers that have previously been migrated
-        """
-        source_key = self.course.id.make_usage_key("vertical", "replaceable_vertical")
-
-        child_component = authoring_api.create_component(
-            self.learning_package.id,
-            component_type=authoring_api.get_or_create_component_type(
-                "xblock.v1", "problem"
-            ),
-            local_key="child_problem",
-            created=timezone.now(),
-            created_by=self.user.id,
-        )
-        child_version = authoring_api.create_next_component_version(
-            child_component.pk,
-            content_to_replace={},
-            created=timezone.now(),
-            created_by=self.user.id,
-        )
-        context = self._make_migration_context(repeat_handling_strategy=RepeatHandlingStrategy.Update)
-        first_result, _ = _migrate_container(
-            context=context,
-            source_key=source_key,
-            container_type=lib_api.ContainerType.Unit,
-            title="Original Title",
-            children=[],
-        )
-
-        context.existing_source_to_target_keys[source_key] = [first_result.entity]
-
-        second_result, _ = _migrate_container(
-            context=context,
-            source_key=source_key,
-            container_type=lib_api.ContainerType.Unit,
-            title="Updated Title",
-            children=[child_version.publishable_entity_version],
-        )
-
-        self.assertEqual(first_result.entity_id, second_result.entity_id)
-        self.assertNotEqual(first_result.version_num, second_result.version_num)
-
-        container_version = second_result.containerversion
-        self.assertEqual(container_version.title, "Updated Title")
-        self.assertEqual(container_version.entity_list.entitylistrow_set.count(), 1)
 
     def test_migrate_container_with_library_source_key(self):
         """
